@@ -1,1 +1,41 @@
 body{margin:0;-webkit-tap-highlight-color:transparent;overscroll-behavior-y:none}.local-backup-card{grid-column:1/-1}.local-backup-card>p{font-size:13px;color:#6b8d77;line-height:1.7;margin:10px 0 15px}.local-backup-card>small{display:block;color:#8da394;font-size:11px;margin-top:13px}.backup-buttons{display:flex;gap:10px;flex-wrap:wrap}.backup-buttons label{position:relative;overflow:hidden;cursor:pointer}.backup-buttons input{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer}.restore-preview{display:flex;flex-direction:column;gap:15px}.restore-preview>p{font-size:13px;color:#789280;line-height:1.6}.restore-counts{display:grid;grid-template-columns:repeat(3,1fr);padding:14px;border-radius:13px;background:#eef8f1;gap:10px}.restore-counts>div{display:flex;flex-direction:column;gap:5px;text-align:center}.restore-counts span{font-size:11px;color:#8aa08f}.restore-counts b{font-size:19px;color:#176040}.local-version{font-size:11px;color:#89a092;padding:12px 0 0}.local-storage-message{font-size:12px;color:#73917e;line-height:1.6}
+.screenshot-entry {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  margin: 0 0 12px;
+  border: 1px solid #d9e9df;
+  border-radius: 14px;
+  background: #f0f8f3;
+}
+.screenshot-start, .screenshot-history, .screenshot-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  background: transparent;
+  border: 0;
+  text-align: left;
+}
+.screenshot-start, .screenshot-history { min-height: 44px; }
+.screenshot-start > span:last-child, .screenshot-row > span:first-child { display: grid; gap: 3px; }
+.screenshot-start strong { color: #164f37; font-size: 14px; }
+.screenshot-entry small, .screenshot-row small { color: #52675b; font-size: 12px; }
+.screenshot-icon { display: grid; place-items: center; width: 36px; height: 36px; flex: 0 0 36px; border-radius: 10px; background: #dcefe1; color: #1b6949; }
+.screenshot-history { color: #16583e; font-size: 12px; white-space: nowrap; }
+.screenshot-spinner { animation: screenshot-spin 1.2s linear infinite; }
+@keyframes screenshot-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .screenshot-spinner { animation: none; } }
+.screenshot-dialog { max-height: 86dvh; overflow: auto; }
+.screenshot-results { display: grid; gap: 8px; }
+.screenshot-row { width: 100%; min-height: 54px; justify-content: space-between; padding: 6px 0; border-bottom: 1px solid #e2eee6; }
+.screenshot-row > span:last-child, .screenshot-review small { display: flex; align-items: center; gap: 5px; }
+.screenshot-row strong { overflow-wrap: anywhere; }
+.screenshot-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 6px; }
+.screenshot-form-entry { justify-self: start; }
+.screenshot-review img { width: 100%; max-height: 225px; object-fit: contain; border: 1px solid #deeae2; border-radius: 10px; background: #f4f8f5; }
+.screenshot-fields { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 9px; }
+.screenshot-dialog label { display: grid; gap: 4px; }
+.screenshot-dialog input, .screenshot-dialog select { min-width: 0; width: 100%; padding: 7px; min-height: 39px; border: 1px solid #b8cec0; border-radius: 8px; font-size: 16px; color: #17382a; background: #fff; }
+.screenshot-duplicate-note { display: grid; justify-items: start; gap: 4px; padding: 10px 12px; border-radius: 9px; background: #fff6e3; color: #604616; font-size: 13px; }

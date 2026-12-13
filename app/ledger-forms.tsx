@@ -4,9 +4,8 @@ import { Upload, Check, Download, Info, Utensils, ShoppingBag, BusFront, Package
 import { Input } from '@/components/ui/input';
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from '@/components/ui/select';
 import { Checkbox } from '@/components/ui/checkbox';
-import { Table, TableHeader, TableRow, TableHead, TableBody, TableCell } from '@/components/ui/table';
 import { BUCKETS, ACCOUNT_ART, type BucketId, type Ledger, type Transaction, type Goal, type Plan, parseMoney, money, splitPlan, newLedger, today, metrics, goalSaved, transactionSchema, goalSchema } from '@/lib/ledger';
-import { readBills, type ImportRow } from '@/lib/import-bills';
+import { BillPasswordError, readBills, type ImportRow } from '@/lib/import-bills';
 import { LedgerDatePicker } from './ledger-date-picker';
 import { exportLocalFile } from '@/lib/local-ledger';
 import { CategoryIcon } from './ledger-activity';
@@ -113,4 +112,93 @@ export function TransactionForm({record,period,onSave}:{record?:Transaction;peri
 export function GoalForm({goal,onSave}:{goal?:Goal;onSave:(g:Goal)=>Promise<void>}){const future=new Date(today()+'T00:00:00Z');future.setUTCMonth(future.getUTCMonth()+3);const [name,setName]=useState(goal?.name??''),[target,setTarget]=useState(goal?String(goal.target/100):''),[initial,setInitial]=useState(goal?String(goal.initial/100):'0'),[due,setDue]=useState(goal?.due??future.toISOString().slice(0,10)),[bucket,setBucket]=useState<BucketId>(goal?.bucket??'future');const form=useSubmit(async()=>{const g={...goal,id:goal?.id??crypto.randomUUID(),name:name.trim(),target:parseMoney(target),initial:parseMoney(initial),due,bucket};const parsed=goalSchema.safeParse(g);if(!parsed.success)throw Error('请填写有效的名称、日期和大于零的目标金额');await onSave(parsed.data)});return <form onSubmit={form.submit} className="form-stack"><Field label="给目标起个名字"><Input value={name} onChange={e=>setName(e.target.value)} maxLength={50} placeholder="例如：寒假去看海" required/></Field><div className="form-two"><Field label="目标金额（元）"><Input value={target} inputMode="decimal" onChange={e=>setTarget(e.target.value)} required/></Field><Field label="此前已攒下（元）"><Input value={initial} inputMode="decimal" onChange={e=>setInitial(e.target.value)} required/></Field></div><Field label="计划完成日期"><LedgerDatePicker value={due} onChange={setDue} label="选择目标完成日期"/></Field><Field label="从哪个账户安排"><Pick value={bucket} onChange={v=>setBucket(v as BucketId)} options={bucketOptions} label="目标归属账户"/></Field><p className="form-help">此前已攒下的金额只记录一次，不含之后在此目标内确认的存入，也不会扣减本月预算。</p><Submit {...form} text={goal?'保存目标':'添加目标'}/></form>}
 export function DepositForm({state,goal,period,onSave}:{state:Ledger;goal:Goal;period:string;onSave:(d:Ledger['deposits'][number])=>Promise<void>}){const [amount,setAmount]=useState(''),[date,setDate]=useState(today().startsWith(period)?today():period+'-01');const remaining=metrics(state,date.slice(0,7)).remaining[goal.bucket];const form=useSubmit(async()=>{const n=parseMoney(amount);if(n<=0)throw Error('存入金额需要大于零');if(n>remaining)throw Error('超过该账户可分配余额，请先调整当月预算');await onSave({id:crypto.randomUUID(),goalId:goal.id,amount:n,date,bucket:goal.bucket})});return <form onSubmit={form.submit} className="form-stack"><div className="form-note"><Info size={18}/><p>请在实际存好钱后确认。此操作只记录储蓄进度，不会操作微信、支付宝或银行卡。</p></div><Field label="确认已存入（元）"><Input value={amount} onChange={e=>setAmount(e.target.value)} inputMode="decimal" placeholder="0.00" required autoFocus/></Field><Field label="存入日期"><LedgerDatePicker value={date} onChange={setDate} label="选择存入日期"/></Field><p className="form-help">{BUCKETS.find(b=>b.id===goal.bucket)?.name}可安排 ¥{money(remaining)} · 目标还差 ¥{money(Math.max(0,goal.target-goalSaved(state,goal)))}</p><Submit {...form} text="确认这笔积累"/></form>}
 function downloadTemplate(){exportLocalFile('有余-账单导入示例.csv','text/csv','\uFEFF日期,说明,金额,收支\n2026-10-01,食堂午饭,18.00,支出\n2026-10-02,书店购书,39.00,支出\n')}
-export function ImportForm({state,onSave}:{state:Ledger;onSave:(t:Transaction[])=>Promise<void>}){const [rows,setRows]=useState<ImportRow[]>([]),[reading,setReading]=useState(false),[readError,setReadError]=useState(''),[filename,setFilename]=useState(''),[page,setPage]=useState(0),[skipped,setSkipped]=useState(0);const form=useSubmit(async()=>{const chosen=rows.filter(r=>r.selected&&!r.duplicate).map(({selected,duplicate,note,...r})=>r);if(!chosen.length)throw Error('请至少选择一条记录');const valid=chosen.every(t=>transactionSchema.safeParse(t).success);if(!valid)throw Error('部分记录的日期或金额无效，请取消选择后再导入');await onSave(chosen)});function update(id:string,patch:Partial<ImportRow>){setRows(old=>old.map(r=>r.id===id?{...r,...patch}:r))}return <form onSubmit={form.submit} className="form-stack"><label className="upload-zone"><Upload size={28}/><b>{reading?'正在识别账单…':'选择微信或支付宝账单'}</b><span>CSV / XLSX · 最大 8 MB · 每次最多 1000 条</span><Input type="file" accept=".csv,.xlsx" disabled={reading} onChange={async e=>{const file=e.target.files?.[0];if(!file)return;setReading(true);setReadError('');try{const result=await readBills(file,state.transactions);setRows(result.rows);setSkipped(result.skipped);setFilename(file.name);setPage(0)}catch(err){setReadError(err instanceof Error?err.message:'读取失败')}finally{setReading(false);e.target.value=''}}}/></label><p className="form-help">请先在支付 App 中导出账单并解压。原始文件仅在当前设备上读取，确认后的记录才会保存到你的账本。</p><button className="text-button" type="button" onClick={downloadTemplate}><Download size={15}/>下载 CSV 示例模板</button>{readError&&<p className="form-error" role="alert">{readError}</p>}{rows.length>0&&<><div className="import-summary"><b>{filename}</b><span>{rows.length} 条记录 · 重复 {rows.filter(r=>r.duplicate).length} 条 · 跳过 {skipped} 条转账、还款或无效记录</span></div><p className="form-note">请逐页核对支出、收入与归属账户。转账和还款会自动跳过；退款按收入导入并标注，未识别的消费暂归安全账户。</p><div className="import-table"><Table><TableHeader><TableRow><TableHead>选取</TableHead><TableHead>交易</TableHead><TableHead>金额</TableHead><TableHead>类型</TableHead><TableHead>账户</TableHead></TableRow></TableHeader><TableBody>{rows.slice(page*10,page*10+10).map(r=><TableRow key={r.id} className={r.duplicate?'duplicate-row':''}><TableCell><Checkbox aria-label={`选取 ${r.title}`} checked={r.selected} disabled={r.duplicate} onCheckedChange={v=>update(r.id,{selected:!!v})}/></TableCell><TableCell><b>{r.title}</b><small>{r.date} · {r.duplicate?'重复记录':r.note}</small></TableCell><TableCell>¥{money(r.amount)}</TableCell><TableCell><Pick value={r.kind} onChange={v=>update(r.id,{kind:v as Transaction['kind']})} options={kindOptions} label={`${r.title}的类型`}/></TableCell><TableCell><Pick value={r.bucket} onChange={v=>update(r.id,{bucket:v as BucketId})} options={bucketOptions} label={`${r.title}的账户`}/></TableCell></TableRow>)}</TableBody></Table></div><div className="pagination-line"><button type="button" className="btn btn-white" disabled={page===0} onClick={()=>setPage(page-1)}>上一页</button><span>{page+1} / {Math.ceil(rows.length/10)}</span><button type="button" className="btn btn-white" disabled={(page+1)*10>=rows.length} onClick={()=>setPage(page+1)}>下一页</button></div><Submit {...form} text={`确认导入 ${rows.filter(r=>r.selected&&!r.duplicate).length} 条`}/></>}</form>}
+export function ImportForm({state,onSave}:{state:Ledger;onSave:(t:Transaction[],approved:Set<string>)=>Promise<void>}) {
+  const [result,setResult] = useState<Awaited<ReturnType<typeof readBills>>>();
+  const [file,setFile] = useState<File>();
+  const [reading,setReading] = useState(false);
+  const [passwordNeeded,setPasswordNeeded] = useState(false);
+  const [readError,setReadError] = useState('');
+  const [page,setPage] = useState(0);
+  const [filter,setFilter] = useState<'all'|'selected'|'check'>('all');
+  const rows = result?.rows ?? [];
+  const selected = rows.filter(r => r.selected && !r.duplicate);
+  const total = (kind:Transaction['kind']) => selected.reduce((sum,r) => sum + (r.kind===kind ? r.amount : 0),0);
+  const visible = filter==='selected' ? selected : filter==='check' ? rows.filter(r => r.duplicate || r.suspected) : rows;
+  const pages = Math.max(1,Math.ceil(visible.length/10));
+  const currentPage = Math.min(page,pages-1);
+  const summary = result?.exclusions;
+  const form = useSubmit(async () => {
+    if (!selected.length || reading || !result) return;
+    const chosen = selected.map(({selected,duplicate,suspected,note,...entry}) => transactionSchema.parse(entry));
+    await onSave(chosen,new Set(selected.filter(r=>r.suspected).map(r=>r.id)));
+  });
+  async function load(input:File,password?:string) {
+    setFile(input); setResult(undefined); setReadError(''); setReading(true);
+    setPage(0); setFilter('all');
+    try {
+      setResult(await readBills(input,state.transactions,password));
+      setPasswordNeeded(false);
+    } catch (error) {
+      setPasswordNeeded(error instanceof BillPasswordError);
+      setReadError(error instanceof Error ? error.message : '读取失败，请重新选择账单。');
+    } finally { setReading(false); }
+  }
+  function update(id:string,patch:Partial<ImportRow>) {
+    setResult(old=>old && {...old,rows:old.rows.map(r=>r.id===id?{...r,...patch}:r)});
+  }
+  return <div className="form-stack bill-import">
+    <label className={result || passwordNeeded ? 'bill-change' : 'upload-zone bill-upload'}>
+      <Upload size={result || passwordNeeded ? 16 : 25}/>
+      <b>{reading?'正在读取账单…':result || passwordNeeded?'重新选择账单':'选择微信或支付宝账单'}</b>
+      {!result && !passwordNeeded && <span>ZIP 压缩包、Excel (.xlsx) 或 CSV</span>}
+      <input type="file" accept=".csv,.xlsx,.zip" disabled={reading || form.busy} aria-label="选择账单文件" onChange={e=>{
+        const input=e.target.files?.[0]; e.target.value='';
+        if(input) { setPasswordNeeded(false); void load(input); }
+      }}/>
+    </label>
+    {!result && !passwordNeeded && <><p className="form-help">可直接选择原始压缩包，无需提前解压。每次 1 份，最多 8 MB、1000 条。账单在本机解析，不调用 DeepSeek。</p>
+      <button className="text-button" type="button" onClick={downloadTemplate}><Download size={15}/>下载 CSV 示例模板</button></>}
+    {passwordNeeded && file && <form className="form-stack" autoComplete="off" onSubmit={e=>{
+      e.preventDefault();
+      if(reading) return;
+      const field=e.currentTarget.elements.namedItem('archiveCode') as HTMLInputElement;
+      const password=field.value;
+      field.value='';
+      void load(file,password);
+    }}>
+      <strong className="bill-filename">{file.name}</strong>
+      <label>账单解压码<Input type="password" name="archiveCode" autoComplete="off" autoFocus required disabled={reading} placeholder="请输入导出账单时收到的解压码"/></label>
+      <p className="form-help">只用于本次本机解压，不会保存。请勿输入支付密码。</p>
+      <button className="btn btn-primary" type="submit" disabled={reading}>{reading?'正在解压…':'解压并预览'}</button>
+    </form>}
+    {readError && <p className="form-error" role="alert">{readError}</p>}
+    {result && summary && <form key={file?.name} onSubmit={form.submit} className="form-stack">
+      <section className="bill-overview">
+        <b>{result.source} · 共 {rows.length + result.skipped} 条</b>
+        <small className="bill-filename">{file?.name}</small>
+        <div className="bill-totals">{(['income','expense','refund'] as const).map((kind,i)=><span key={kind}>{['选中收入','选中支出','选中退款'][i]}<strong>¥{money(total(kind))}</strong></span>)}</div>
+        <small>重复 {rows.filter(r=>r.duplicate).length} 条 · 疑似重复 {rows.filter(r=>r.suspected).length} 条</small>
+        {result.skipped>0 && <small>已跳过 {result.skipped} 条（{[summary.neutral&&'不计收支 '+summary.neutral,summary.zero&&'零金额 '+summary.zero,summary.invalid&&'格式异常 '+summary.invalid,summary.unfinished&&'未完成 '+summary.unfinished].filter(Boolean).join('、')}）</small>}
+      </section>
+      <p className="form-help">疑似重复默认不选。退款抵扣支出，单独显示。点开一笔可调整类型和账户。</p>
+      <div className="bill-tabs">{(['all','selected','check'] as const).map((value,i)=><button key={value} type="button" aria-pressed={filter===value} onClick={()=>{setPage(0);setFilter(value)}}>{['全部','已选 '+selected.length,'查重'][i]}</button>)}</div>
+      <div className="bill-rows">
+        {visible.length===0 && <p className="form-help">此分组没有记录</p>}
+        {visible.slice(currentPage*10,currentPage*10+10).map(r=><div key={r.id} className="bill-item">
+          <Checkbox aria-label={'选取 '+r.title} checked={r.selected} disabled={r.duplicate || form.busy} onCheckedChange={v=>update(r.id,{selected:!!v})}/>
+          <details><summary><b>{r.merchant || r.title}</b><strong>{r.kind==='expense'?'−':'+'}¥{money(r.amount)}</strong>
+            <small>{r.date} {r.transactionTime} · {r.kind==='income'?'收入':r.kind==='expense'?'支出':'退款'} · {r.duplicate?'已重复':r.suspected?'疑似重复':BUCKETS.find(b=>b.id===r.bucket)?.name}</small>
+          </summary>
+          {r.merchant && r.title!==r.merchant && <p>{r.title}</p>}
+          {!r.duplicate && <div className="bill-picks"><Pick value={r.kind} onChange={v=>update(r.id,{kind:v as Transaction['kind']})} options={[...kindOptions,{value:'refund',label:'退款'}]} label={r.title+'的类型'}/><Pick value={r.bucket} onChange={v=>update(r.id,{bucket:v as BucketId})} options={bucketOptions} label={r.title+'的账户'}/></div>}
+          </details>
+        </div>)}
+      </div>
+      {pages>1 && <div className="pagination-line"><button type="button" className="btn btn-white" disabled={!currentPage} onClick={()=>setPage(currentPage-1)}>上一页</button><span>{currentPage+1} / {pages}</span><button type="button" className="btn btn-white" disabled={currentPage+1>=pages} onClick={()=>setPage(currentPage+1)}>下一页</button></div>}
+      <div className="bill-save">
+        {form.error && <p className="form-error" role="alert">{form.error}</p>}
+        <button className="btn btn-primary form-submit" type="submit" disabled={form.busy || !selected.length}>{form.busy?'正在保存…':'确认导入 '+selected.length+' 条'}</button>
+      </div>
+    </form>}
+  </div>
+}

@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>有余 · 本月进度</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#153a32;background:#eef4ef;font:15px/1.6 system-ui,"Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}main{max-width:455px;margin:auto;padding:16px}header,section,.line,nav{display:flex;align-items:center;justify-content:space-between;gap:10px}header{padding:5px 2px 16px}header b{font-size:21px}button{border:none;background:none;font:inherit;color:#246855;cursor:pointer}nav{border-radius:14px;background:#dde9e2;padding:4px;gap:3px}nav button{padding:9px 0;font-size:14px;flex:1;border-radius:11px}button[aria-pressed=true]{background:white;color:#154b39;font-weight:bold;box-shadow:0 2px 5px #173a3210}article,aside{background:white;border-radius:22px;padding:19px;margin:13px 0}section{padding-bottom:16px;justify-content:space-evenly;border-bottom:1px solid #eff1ef}#ring{width:134px;height:134px;border-radius:50%;display:grid;place-items:center}#ring div{background:white;width:114px;height:114px;border-radius:50%;display:grid;align-content:center;text-align:center}#rate{font-size:28px;letter-spacing:-1px}h1{font-size:27px;margin:1px 0;line-height:1.35}small,footer{font-size:12px;color:#5c7469}.line{margin-top:13px}h2{font-size:17px;margin:0}label{display:block;height:8px;background:#edf1ed;border-radius:9px;margin:8px 0 4px;overflow:hidden}i{height:100%;display:block;border-radius:10px}.row{margin-top:15px}aside{background:#174f42;color:white}aside p{margin:5px 0;color:#e2f9eb;font-size:14px}footer{text-align:center}dialog{border:0;background:white;color:inherit;border-radius:23px;padding:25px;width:min(90vw,390px)}dialog::backdrop{background:#132c2590}dialog button{background:#216852;color:white;border-radius:14px;width:100%;padding:12px;margin-top:10px}dialog p{margin:15px 0}dialog small{font-size:14px}.over{color:#b54225}
+</style>
+<main>
+<header><b>有余 <small>　12 月 · 示例</small></b><button onclick="document.querySelector('dialog').showModal()">首次使用介绍 ↗</button></header>
+<nav><button>有结余</button><button>单项超支</button><button>整月超支</button></nav>
+<article><section><div id="ring"><div><b id="rate"></b><small>消费预算已用</small></div></div><div><small id="state"></small><h1 id="left"></h1><small id="used"></small><br><small>消费预算 ¥2,400</small></div></section>
+<div class="line"><span>本月收支结余</span><b id="balance"></b></div><small>实际收入 ¥3,000 − 净支出 · 储蓄不算消费</small></article>
+<article><h2>三账户进度</h2><small>计划生活费 ¥3,000 · 按 50% / 30% / 20% 分配</small><div id="bars"></div></article>
+<aside><b>✦ 有余 AI · 示例解读</b><p id="advice"></p></aside>
+<footer>可切换顶部场景 · 仅演示，不读取个人账本</footer>
+</main>
+<dialog><h2>欢迎使用有余</h2><p><b>① 先分好生活费</b><br><small>先留出想存的钱，再给日常开销和兴趣爱好各定一个预算。比例可调整。</small></p><p><b>② 选你方便的记账方式</b><br><small>手动记、分享支付截图，或导入微信和支付宝账单。重复项会提示核对。</small></p><p><b>③ 看懂每一笔钱</b><br><small>圆环看消费预算，进度条看三账户。超出预算时，仍能看清实际还剩多少。</small></p><button onclick="this.closest('dialog').close()">体验示例账本</button></dialog>
+<script>
+const el=id=>document.getElementById(id),money=n=>(n<0?'−':'')+'¥'+Math.abs(n).toLocaleString('zh-CN'),buttons=[...document.querySelectorAll('nav button')];
+function show(n){
+ const [a,b,c,note]=[[1160,520,600,'消费预算还剩 720 元，600 元储蓄目标已完成。两项消费都在预算内。'],[1100,1020,450,'体验账户超了 120 元，安全账户还剩 400 元。整月消费仍有 280 元余量，储蓄目标还差 150 元。'],[1640,950,300,'消费超预算 190 元，本月收支仍结余 410 元。已存 300 元，若没有其他支出，还能存 110 元。']][n];
+ const spent=a+b,rest=2400-spent,rate=spent/24,color=rest<0?'#c04e2c':'#249570';
+ buttons.forEach((btn,i)=>btn.setAttribute('aria-pressed',i===n));
+ el('ring').style.background='conic-gradient('+color+' '+Math.min(rate,100)+'%,#e9efe9 0)';
+ el('rate').textContent=Number(rate.toFixed(1))+'%';el('rate').style.color=color;
+ el('state').textContent=rest<0?'消费超预算':'消费预算剩余';el('left').textContent=money(Math.abs(rest));el('left').style.color=color;
+ el('used').textContent='净支出 '+money(spent);el('balance').textContent=money(3000-spent);el('advice').textContent=note;
+ el('bars').innerHTML=[['安全账户',a,1500,'#219067'],['体验账户',b,900,'#4686bd'],['财富账户',c,600,'#be8428']].map(([name,v,max,fill],i)=>{
+ const over=v>max,percent=v/max*100;
+ return '<div class="row"><div class="line"><b>'+name+'</b><b class="'+(over?'over':'')+'">'+(over?'超支 '+money(v-max):i===2?(v===max?'目标完成':'还差 '+money(max-v)):'剩余 '+money(max-v))+'</b></div><label><i style="background:'+(over?'#c04e2c':fill)+';width:'+Math.min(100,percent)+'%"></i></label><small>'+(i===2?'已存 ':'已花 ')+money(v)+' / '+money(max)+'　'+Number(percent.toFixed(1))+'%</small></div>'
+ }).join('');
+}
+buttons.forEach((btn,i)=>btn.onclick=()=>show(i));show(0);
+</script></html>

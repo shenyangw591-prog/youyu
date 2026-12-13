@@ -26,3 +26,27 @@
  .shark-entry.form-stack{flex:none;overflow:visible}
  .shark-entry .quick-categories{flex:none;overflow:visible}
 }
+.activity-description .activity-time{font-size:11px;font-weight:400;color:#63766d;white-space:nowrap;font-variant-numeric:tabular-nums}
+.screenshot-matches summary{font-size:14px;color:#287255;cursor:pointer;padding:8px 0}
+.screenshot-matches .screenshot-row small{white-space:normal;font-variant-numeric:tabular-nums}
+.bill-import,.bill-import form,.bill-item details{min-width:0}
+.bill-import .bill-upload,.bill-change{position:relative;cursor:pointer}
+.bill-change{display:flex;align-items:center;gap:6px;color:#28694f;font-size:14px}
+.bill-import input[type=file]{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer;max-width:none}
+.bill-import label:focus-within{outline:2px solid #408869;outline-offset:3px}
+.bill-filename,.bill-item p,.bill-item b{overflow-wrap:anywhere}
+.bill-overview{padding:13px;display:grid;gap:5px;background:#eff8f3;border-radius:14px;color:#184636}
+.bill-overview small,.bill-item small,.bill-item p,.bill-import .bill-upload span{font-size:12px;line-height:1.6;color:#506b60}
+.bill-totals,.bill-tabs,.bill-picks{display:grid;gap:6px;grid-template-columns:repeat(3,minmax(0,1fr))}
+.bill-totals{font-size:12px;padding:6px 0;border-block:1px solid #d6e6dd}
+.bill-totals strong{display:block;font-size:clamp(13px,3.7vw,16px);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.bill-tabs button{font-size:13px;border-radius:10px;padding:9px 3px;color:#34604f;background:#f1f6f3}
+.bill-tabs button[aria-pressed=true]{background:#287255;color:white}
+.bill-item{display:grid;align-items:start;grid-template-columns:24px minmax(0,1fr);gap:7px;padding:11px 0;border-bottom:1px solid #e4eee8}
+.bill-item button[role=checkbox]{width:20px;height:20px;margin-top:2px}
+.bill-item summary{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 8px;font-size:14px;cursor:pointer}
+.bill-item small{grid-column:1/-1}
+.bill-picks{grid-template-columns:repeat(2,minmax(0,1fr));margin-top:8px}
+.bill-picks .field-select{min-width:0;width:100%}
+.bill-save{position:sticky;bottom:0;background:white;padding:7px 0;z-index:2}
+.bill-save button{width:100%}

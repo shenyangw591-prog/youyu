@@ -1,10 +1,12 @@
 package com.youyu.ledger.beta;
 
 import android.app.Activity;
+import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.provider.MediaStore;
 import android.security.keystore.KeyGenParameterSpec;
 import android.security.keystore.KeyProperties;
 import android.util.AtomicFile;
@@ -44,9 +46,10 @@ import javax.crypto.spec.GCMParameterSpec;
 public class MainActivity extends Activity {
     private static final String HOST = "appassets.androidplatform.net";
     private static final String KEY_ALIAS = "youyu-ledger-local-v1";
-    private static final int FILE_OPEN = 1001, FILE_EXPORT = 1002, MAX_BYTES = 2 * 1024 * 1024;
+    private static final int FILE_OPEN = 1001, FILE_EXPORT = 1002, SCREENSHOT_OPEN = 1003, MAX_BYTES = 2 * 1024 * 1024;
     private WebView webView;
     private BundledAssets bundledAssets;
+    private ScreenshotBridge screenshots;
     private ValueCallback<Uri[]> chooserCallback;
     private String pendingExport;
 
@@ -97,6 +100,8 @@ public class MainActivity extends Activity {
         settings.setSupportMultipleWindows(false);
         WebView.setWebContentsDebuggingEnabled(false);
         webView.addJavascriptInterface(new LedgerBridge(), "AndroidLedger");
+        screenshots = new ScreenshotBridge(this, webView, this::openScreenshotPicker);
+        webView.addJavascriptInterface(screenshots, "AndroidScreenshots");
         webView.setWebViewClient(new WebViewClient() {
             @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 return !isAppUrl(request.getUrl());
@@ -106,10 +111,14 @@ public class MainActivity extends Activity {
                 if (!isAppUrl(uri)) return errorResponse("Blocked");
                 String filename = uri.getPath();
                 if (filename == null || filename.equals("/")) filename = "/index.html";
+                if (filename.startsWith(ScreenshotBridge.SHARE_PATH)) {
+                    WebResourceResponse image = screenshots.sharedImage(filename.substring(ScreenshotBridge.SHARE_PATH.length()));
+                    return image == null ? errorResponse("无法读取分享的截图") : image;
+                }
                 try {
                     InputStream stream = bundledAssets.open(filename);
                     Map<String, String> headers = new HashMap<>();
-                    headers.put("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'self'; form-action 'none'");
+                    headers.put("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; object-src 'none'; frame-src 'none'; base-uri 'self'; form-action 'none'");
                     headers.put("X-Content-Type-Options", "nosniff");
                     WebResourceResponse response = new WebResourceResponse(mime(filename), "UTF-8", stream);
                     response.setResponseHeaders(headers);
@@ -126,7 +135,10 @@ public class MainActivity extends Activity {
                 chooserCallback = callback;
                 Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
                 intent.addCategory(Intent.CATEGORY_OPENABLE);
-                intent.setType("*/*");
+                boolean images = false;
+                for (String type : params.getAcceptTypes()) if (type.startsWith("image/")) images = true;
+                intent.setType(images ? "image/*" : "*/*");
+                if (images) intent.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"image/png", "image/jpeg", "image/webp"});
                 intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, params.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE);
                 try { startActivityForResult(intent, FILE_OPEN); }
                 catch (Exception e) { chooserCallback.onReceiveValue(null); chooserCallback = null; notifyUser("无法打开文件选择器"); }
@@ -136,6 +148,30 @@ public class MainActivity extends Activity {
         if (Build.VERSION.SDK_INT >= 33) getOnBackInvokedDispatcher().registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::handleBack);
         String baseUrl = "https://" + HOST + "/";
         webView.loadDataWithBaseURL(baseUrl, startupHtml, "text/html", null, baseUrl);
+        screenshots.acceptShare(getIntent());
+    }
+
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        if (screenshots != null) screenshots.acceptShare(intent);
+    }
+
+    private void openScreenshotPicker() {
+        if (Build.VERSION.SDK_INT >= 33) {
+            Intent picker = new Intent(MediaStore.ACTION_PICK_IMAGES);
+            picker.setType("image/*");
+            picker.putExtra(MediaStore.EXTRA_PICK_IMAGES_MAX, 8);
+            try { startActivityForResult(picker, SCREENSHOT_OPEN); return; }
+            catch (ActivityNotFoundException ignored) { }
+        }
+        Intent documents = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        documents.addCategory(Intent.CATEGORY_OPENABLE);
+        documents.setType("image/*");
+        documents.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+        documents.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"image/png", "image/jpeg", "image/webp"});
+        try { startActivityForResult(documents, SCREENSHOT_OPEN); }
+        catch (ActivityNotFoundException ignored) { notifyUser("无法打开相册，请从系统相册分享图片"); }
     }
 
     private boolean isAppUrl(Uri uri) { return "https".equals(uri.getScheme()) && HOST.equals(uri.getHost()) && (uri.getPort() == -1 || uri.getPort() == 443); }
@@ -214,6 +250,7 @@ public class MainActivity extends Activity {
         if (requestCode == FILE_OPEN && chooserCallback != null) {
             chooserCallback.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(resultCode, data)); chooserCallback = null;
         }
+        if (requestCode == SCREENSHOT_OPEN && resultCode == RESULT_OK && screenshots != null) screenshots.acceptSelection(data);
         if (requestCode == FILE_EXPORT) {
             String content = pendingExport; pendingExport = null;
             if (resultCode == RESULT_OK && data != null && data.getData() != null && content != null) {
@@ -228,12 +265,18 @@ public class MainActivity extends Activity {
         if (Build.VERSION.SDK_INT >= 30 && webView.getRootWindowInsets() != null && webView.getRootWindowInsets().isVisible(WindowInsets.Type.ime())) {
             ((InputMethodManager) getSystemService(INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(webView.getWindowToken(), 0); return;
         }
-        webView.evaluateJavascript("window.YouyuHandleBack ? window.YouyuHandleBack() : false", value -> { if (!"true".equals(value)) finish(); });
+        webView.evaluateJavascript("window.YouyuHandleBack ? window.YouyuHandleBack() : false", value -> {
+            if (!"true".equals(value)) {
+                if (screenshots != null && screenshots.isBusy()) moveTaskToBack(true);
+                else finish();
+            }
+        });
     }
     @Override public void onBackPressed() { handleBack(); }
     @Override protected void onDestroy() {
         if (chooserCallback != null) chooserCallback.onReceiveValue(null);
-        if (webView != null) { webView.removeJavascriptInterface("AndroidLedger"); webView.destroy(); }
+        if (screenshots != null) screenshots.close();
+        if (webView != null) { webView.removeJavascriptInterface("AndroidLedger"); webView.removeJavascriptInterface("AndroidScreenshots"); webView.destroy(); }
         if (bundledAssets != null) { try { bundledAssets.close(); } catch (Exception ignored) {} }
         super.onDestroy();
     }
